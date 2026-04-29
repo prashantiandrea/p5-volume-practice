@@ -1,0 +1,1870 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Cuboid Visualizer</title>
+    <!-- Tailwind CSS for styling the UI -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js for 3D rendering -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- OrbitControls for interacting with the 3D scene -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #f3f4f6; }
+        #canvas-container { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 0; }
+        
+        /* Glassmorphism effect for the UI panel */
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+        }
+
+        /* Custom scrollbar for better appearance */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        
+        /* Drag and drop active states */
+        .drop-active { background-color: #f3f4f6 !important; border-color: #94a3b8 !important; }
+        .drop-error { background-color: #fef2f2 !important; border-color: #f87171 !important; }
+    </style>
+</head>
+<body class="text-gray-800 antialiased font-sans">
+
+    <!-- Container for Three.js Canvas -->
+    <div id="canvas-container"></div>
+
+    <!-- UI Overlay -->
+    <div id="main-ui-overlay" class="relative z-10 p-4 h-full w-full pointer-events-none flex flex-col sm:flex-row items-start gap-4 transition-opacity duration-300">
+        
+        <!-- Controls Panel -->
+        <div class="glass-panel p-6 rounded-2xl w-full sm:w-80 pointer-events-auto shrink-0 flex flex-col gap-4 overflow-y-auto max-h-full">
+            <div>
+                <h1 class="text-2xl font-bold text-indigo-600 mb-1">3D Cuboid Builder</h1>
+                <p class="text-sm text-gray-500 mb-4">Enter dimensions in centimeters to visualize the figure.</p>
+            </div>
+
+            <!-- Input Fields -->
+            <div class="space-y-3">
+                <!-- Length Input -->
+                <div>
+                    <label for="input-length" class="block text-sm font-semibold text-gray-700 mb-1 flex justify-between">
+                        <span>Length <span class="text-gray-500 font-normal">(X-Axis)</span></span>
+                        <span class="text-gray-400 font-normal">cm</span>
+                    </label>
+                    <input type="number" id="input-length" value="10" min="0.1" step="0.1"
+                        class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-colors shadow-sm outline-none">
+                </div>
+                
+                <!-- Base Input -->
+                <div>
+                    <label for="input-base" class="block text-sm font-semibold text-gray-700 mb-1 flex justify-between">
+                        <span>Base / Width <span class="text-gray-500 font-normal">(Z-Axis)</span></span>
+                        <span class="text-gray-400 font-normal">cm</span>
+                    </label>
+                    <input type="number" id="input-base" value="5" min="0.1" step="0.1"
+                        class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-colors shadow-sm outline-none">
+                </div>
+
+                <!-- Height Input -->
+                <div>
+                    <label for="input-height" class="block text-sm font-semibold text-gray-700 mb-1 flex justify-between">
+                        <span>Height <span class="text-gray-500 font-normal">(Y-Axis)</span></span>
+                        <span class="text-gray-400 font-normal">cm</span>
+                    </label>
+                    <input type="number" id="input-height" value="8" min="0.1" step="0.1"
+                        class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-colors shadow-sm outline-none">
+                </div>
+            </div>
+
+            <!-- Generate Button -->
+            <button id="generate-btn" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-4 rounded-lg shadow-md transition-transform transform active:scale-95 flex items-center justify-center gap-2 mt-2">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>
+                Generate Cuboid
+            </button>
+
+            <!-- Reset Camera Button -->
+            <button id="reset-cam-btn" class="w-full bg-white hover:bg-gray-50 text-gray-700 font-medium py-2 px-4 border border-gray-300 rounded-lg transition-colors flex items-center justify-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg>
+                Reset Camera
+            </button>
+            
+            <div id="error-message" class="text-red-500 text-sm hidden font-medium text-center">
+                Please enter valid numbers greater than 0.
+            </div>
+        </div>
+
+        <!-- Learning Activities Panel -->
+        <div class="glass-panel p-5 rounded-2xl w-full sm:w-80 pointer-events-auto mt-auto sm:mt-0 sm:ml-auto flex flex-col max-h-full overflow-y-auto">
+            <h2 class="text-sm font-bold text-gray-400 uppercase tracking-wider mb-4">Learning Activities</h2>
+            
+            <div class="space-y-4">
+                <!-- Level 1 -->
+                <div class="bg-indigo-50 p-4 rounded-xl border border-indigo-100 transition-all hover:shadow-md">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-bold text-indigo-500 uppercase tracking-wider">Level 1</span>
+                        <span class="text-indigo-600 bg-indigo-100 px-2 py-0.5 rounded text-[10px] font-bold">Volume</span>
+                    </div>
+                    <p class="text-sm text-gray-600 mb-3 font-medium leading-tight">Find the total volume of this figure.</p>
+                    <button id="btn-level-1" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold py-2 px-3 rounded-lg shadow-sm transition-colors">Start Level 1</button>
+                </div>
+
+                <!-- Level 2 -->
+                <div class="bg-purple-50 p-4 rounded-xl border border-purple-100 transition-all hover:shadow-md">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-bold text-purple-500 uppercase tracking-wider">Level 2</span>
+                        <span class="text-purple-600 bg-purple-100 px-2 py-0.5 rounded text-[10px] font-bold">Packing</span>
+                    </div>
+                    <p class="text-sm text-gray-600 mb-3 font-medium leading-tight">Interact and place small cubes inside!</p>
+                    <button id="btn-level-2" class="w-full bg-purple-600 hover:bg-purple-700 text-white text-sm font-bold py-2 px-3 rounded-lg shadow-sm transition-colors">Start Level 2</button>
+                </div>
+
+                <!-- Level 3 -->
+                <div class="bg-emerald-50 p-4 rounded-xl border border-emerald-100 transition-all hover:shadow-md">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-bold text-emerald-500 uppercase tracking-wider">Level 3</span>
+                        <span class="text-emerald-600 bg-emerald-100 px-2 py-0.5 rounded text-[10px] font-bold">Word Problem</span>
+                    </div>
+                    <p class="text-sm text-gray-600 mb-3 font-medium leading-tight">Solve a real-world liquid volume problem.</p>
+                    <button id="btn-level-3" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold py-2 px-3 rounded-lg shadow-sm transition-colors">Solve word problems</button>
+                </div>
+
+                <!-- Level 4 -->
+                <div class="bg-amber-50 p-4 rounded-xl border border-amber-100 transition-all hover:shadow-md">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-bold text-amber-500 uppercase tracking-wider">Level 4</span>
+                        <span class="text-amber-600 bg-amber-100 px-2 py-0.5 rounded text-[10px] font-bold">Advanced</span>
+                    </div>
+                    <p class="text-sm text-gray-600 mb-3 font-medium leading-tight">Randomized capacity problems.</p>
+                    <button id="btn-level-4" class="w-full bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold py-2 px-3 rounded-lg shadow-sm transition-colors">Start Level 4</button>
+                </div>
+            </div>
+            
+            <div class="mt-4 pt-4 hidden sm:block border-t border-gray-200">
+                <div class="text-xs text-gray-500 bg-gray-50 p-3 rounded-lg border border-gray-100">
+                    <p><strong>Tips for interaction:</strong></p>
+                    <ul class="list-disc pl-4 mt-1 space-y-1">
+                        <li><strong>Left Click + Drag:</strong> Rotate / Move Figure</li>
+                        <li><strong>Scroll Wheel:</strong> Zoom In/Out</li>
+                        <li><strong>Right Click + Drag:</strong> Pan</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Packing Cubes Wizard (Level 2) -->
+    <div id="pack-wizard-panel" class="fixed top-4 left-4 sm:top-8 sm:left-8 w-full max-w-[280px] glass-panel p-4 sm:p-5 rounded-2xl z-50 hidden flex-col gap-4 transform transition-all shadow-2xl border-2 border-purple-300 max-h-[90vh] overflow-y-auto">
+        <div class="flex justify-between items-center mb-2">
+            <h2 class="text-xl font-bold text-purple-700">Level 2: Packing</h2>
+            <button id="close-pack-wizard-btn" class="text-gray-400 hover:text-red-500 transition-colors text-2xl font-bold">&times;</button>
+        </div>
+        
+        <div class="bg-purple-100 rounded-lg p-2 mb-1 flex justify-around text-xs font-bold border border-purple-200 shadow-inner">
+            <span class="text-red-600">L: <span id="pack-disp-target-l">10</span>cm</span>
+            <span class="text-blue-600">B: <span id="pack-disp-target-b">5</span>cm</span>
+            <span class="text-green-600">H: <span id="pack-disp-target-h">8</span>cm</span>
+        </div>
+
+        <div id="pack-error-msg" class="text-red-500 text-xs font-bold hidden bg-red-50 p-2 rounded border border-red-200 text-center animate-pulse transition-colors"></div>
+
+        <div id="pack-step-0" class="space-y-4">
+            <p class="text-xs text-gray-600 font-medium">Let's see how many cubes fit inside this cuboid.</p>
+            <div class="bg-purple-50 p-3 rounded-xl border border-purple-100">
+                <label class="block text-[10px] font-bold text-purple-600 uppercase mb-2">1. Set Small Cube Length</label>
+                <div class="flex items-center justify-center gap-2">
+                    <input type="number" id="pack-cube-s" value="1" min="1" step="1" class="w-16 px-2 py-1.5 border border-purple-300 rounded-lg focus:ring-2 focus:ring-purple-500 outline-none text-center font-bold">
+                    <span class="text-gray-500 text-xs font-bold">cm</span>
+                </div>
+            </div>
+            <button id="btn-pack-start" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-2 rounded-lg shadow transition-colors text-sm">Start Placing</button>
+        </div>
+
+        <div id="pack-step-1" class="space-y-3 hidden">
+            <div class="bg-gray-50 p-3 rounded-xl border border-gray-200">
+                <label class="block text-[10px] font-bold text-red-500 uppercase mb-1">2. Fill the Length (X)</label>
+                <p class="text-xs text-gray-600 mb-2">Drag cubes to completely fill the length.</p>
+                <div id="pack-drop-l" class="w-full h-12 border-2 border-dashed border-red-300 bg-red-50 rounded-xl flex items-center justify-center text-red-500 text-xs font-bold mb-2 cursor-pointer transition-colors">Drop Cube Here (0)</div>
+                <div class="flex justify-end mb-2">
+                    <button id="btn-pack-reset-l" class="text-[10px] text-red-500 font-bold hover:underline">Reset Cubes</button>
+                </div>
+                <div id="pack-ans-l-container" class="flex items-center justify-center gap-2 mt-2 pt-2 border-t border-gray-200">
+                    <span class="text-xs font-bold text-gray-600">Placed:</span>
+                    <input type="number" id="pack-ans-l" value="0" readonly class="w-16 px-2 py-1.5 border border-gray-300 bg-gray-100 rounded-lg text-center text-sm font-bold text-red-600 focus:outline-none">
+                </div>
+            </div>
+        </div>
+
+        <div id="pack-step-2" class="space-y-3 hidden">
+            <div class="bg-gray-50 p-3 rounded-xl border border-gray-200">
+                <label class="block text-[10px] font-bold text-blue-500 uppercase mb-1">3. Fill the Breadth (Z)</label>
+                <p class="text-xs text-gray-600 mb-2">Drag to add <span class="font-bold">ROWS</span> to completely fill the base.</p>
+                <div id="pack-drop-b" class="w-full h-12 border-2 border-dashed border-blue-300 bg-blue-50 rounded-xl flex items-center justify-center text-blue-500 text-xs font-bold mb-2 cursor-pointer transition-colors text-center px-1">Drop Row (Current: 1)</div>
+                <div class="flex justify-end mb-2">
+                    <button id="btn-pack-reset-b" class="text-[10px] text-blue-500 font-bold hover:underline">Reset Rows</button>
+                </div>
+                <div id="pack-ans-b-container" class="flex items-center justify-center gap-2 mt-2 pt-2 border-t border-gray-200">
+                    <span class="text-xs font-bold text-gray-600">Rows:</span>
+                    <input type="number" id="pack-ans-b" value="1" readonly class="w-16 px-2 py-1.5 border border-gray-300 bg-gray-100 rounded-lg text-center text-sm font-bold text-blue-600 focus:outline-none">
+                </div>
+            </div>
+        </div>
+
+        <div id="pack-step-3" class="space-y-3 hidden">
+            <div class="bg-gray-50 p-3 rounded-xl border border-gray-200">
+                <label class="block text-[10px] font-bold text-green-500 uppercase mb-1">4. Fill the Height (Y)</label>
+                <p class="text-xs text-gray-600 mb-2">Drag to add <span class="font-bold">LAYERS</span> to completely fill the figure.</p>
+                <div id="pack-drop-h" class="w-full h-12 border-2 border-dashed border-green-300 bg-green-50 rounded-xl flex items-center justify-center text-green-500 text-xs font-bold mb-2 cursor-pointer transition-colors text-center px-1">Drop Layer (Current: 1)</div>
+                <div class="flex justify-end mb-2">
+                    <button id="btn-pack-reset-h" class="text-[10px] text-green-500 font-bold hover:underline">Reset Layers</button>
+                </div>
+                <div id="pack-ans-h-container" class="flex items-center justify-center gap-2 mt-2 pt-2 border-t border-gray-200">
+                    <span class="text-xs font-bold text-gray-600">Layers:</span>
+                    <input type="number" id="pack-ans-h" value="1" readonly class="w-16 px-2 py-1.5 border border-gray-300 bg-gray-100 rounded-lg text-center text-sm font-bold text-green-600 focus:outline-none">
+                </div>
+            </div>
+        </div>
+
+        <div id="pack-step-4" class="space-y-3 hidden">
+            <div class="bg-purple-50 p-3 rounded-xl border border-purple-200 shadow-inner">
+                <label class="block text-[10px] font-bold text-purple-700 uppercase mb-1">5. Final Calculation</label>
+                <p class="text-xs text-gray-600 mb-3">Multiply to find total cubes:</p>
+                <div class="flex items-center justify-center gap-1 text-xs font-bold text-gray-500 mb-3 bg-white py-1.5 rounded-lg border border-purple-100">
+                    <span class="text-red-500" id="pack-disp-l">L</span> × 
+                    <span class="text-blue-500" id="pack-disp-b">B</span> × 
+                    <span class="text-green-500" id="pack-disp-h">H</span> = 
+                    <span class="text-purple-600">Total</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <input type="number" id="pack-ans-total" placeholder="Total Cubes" class="w-full px-2 py-2 border-2 border-purple-300 rounded-xl text-center font-bold focus:border-purple-500 focus:outline-none focus:ring-2 focus:ring-purple-200">
+                </div>
+                <button id="btn-pack-step-4" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-2 mt-2 rounded-lg shadow text-sm">Check Total</button>
+            </div>
+        </div>
+
+        <div id="pack-success-container" class="hidden text-center py-2 animate-bounce">
+            <p class="text-emerald-600 font-bold text-base mb-3">Perfect Packing!</p>
+            <div class="flex flex-col gap-2">
+                <button id="btn-pack-reset-level" class="bg-purple-500 hover:bg-purple-600 text-white font-bold py-1.5 px-6 rounded-lg shadow transition-colors text-sm">Do Again</button>
+                <button id="btn-pack-continue" class="bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-1.5 px-6 rounded-lg shadow transition-colors text-sm">Continue to Next Level</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Level 2: Cube Box Dock -->
+    <div id="pack-cube-dock" class="fixed bottom-4 left-1/2 sm:left-[calc(50%+140px)] transform -translate-x-1/2 glass-panel p-3 rounded-xl z-50 hidden flex-col items-center border-2 border-purple-400 shadow-2xl transition-all duration-300">
+        <p class="text-xs font-bold text-purple-700 mb-1 uppercase tracking-wider">Cube Box</p>
+        <div id="draggable-source-cube" draggable="true" class="w-12 h-12 bg-purple-500 border-2 border-purple-800 rounded-lg cursor-grab active:cursor-grabbing shadow-lg flex items-center justify-center hover:scale-105 transition-transform">
+            <span class="text-white font-bold text-[10px] pointer-events-none" id="dock-cube-label">1cm³</span>
+        </div>
+        <p class="text-[10px] text-purple-500 mt-1 font-semibold">Drag or Click!</p>
+    </div>
+
+    <!-- Level 3 Wizard Panel -->
+    <div id="level3-wizard-panel" class="fixed top-4 left-4 sm:top-8 sm:left-8 w-full max-w-[300px] glass-panel p-5 rounded-2xl z-50 hidden flex-col gap-4 transform transition-all shadow-2xl border-2 border-emerald-300 max-h-[90vh] overflow-y-auto">
+        <div class="flex justify-between items-center mb-2">
+            <h2 class="text-xl font-bold text-emerald-700">Level 3: Word Problems</h2>
+            <button id="close-l3-wizard-btn" class="text-gray-400 hover:text-red-500 transition-colors text-2xl font-bold">&times;</button>
+        </div>
+        
+        <div id="l3-step-1" class="space-y-4">
+            <p class="text-sm text-gray-700 font-medium">A glass container has the following internal dimensions:</p>
+            <div class="bg-emerald-50 rounded-lg p-3 text-sm border border-emerald-200">
+                <p>Length: <strong class="text-red-500" id="l3-disp-l"></strong> cm</p>
+                <p>Breadth: <strong class="text-blue-500" id="l3-disp-b"></strong> cm</p>
+                <p>Height: <strong class="text-green-500" id="l3-disp-h"></strong> cm</p>
+            </div>
+            <p class="text-sm text-gray-700">We have some blue liquid to pour inside. Let's see what happens!</p>
+            <button id="btn-l3-pour" class="w-full bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 rounded-lg shadow transition-colors text-sm flex items-center justify-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20"></path><path d="m17 22-5-5-5 5"></path><path d="M17 2V12c0 2.8-2.2 5-5 5s-5-2.2-5-5V2"></path></svg>
+                Pour Water
+            </button>
+        </div>
+
+        <div id="l3-step-2" class="space-y-4 hidden">
+            <div class="bg-blue-50 rounded-xl p-4 border border-blue-200">
+                <p class="text-blue-800 font-bold text-sm mb-2 text-center">Water Poured!</p>
+                <p class="text-xs text-gray-700 mb-3 text-center">Click the button below to inspect the liquid and calculate its volume.</p>
+                <button id="btn-l3-inspect" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 rounded-lg shadow transition-colors text-sm">Inspect Water Dimensions</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Level 4 Wizard Panel -->
+    <div id="level4-wizard-panel" class="fixed top-4 left-4 sm:top-8 sm:left-8 w-full max-w-[300px] glass-panel p-5 rounded-2xl z-50 hidden flex-col gap-4 transform transition-all shadow-2xl border-2 border-amber-300 max-h-[90vh] overflow-y-auto">
+        <div class="flex justify-between items-center mb-2">
+            <h2 class="text-xl font-bold text-amber-700">Level 4: Advanced</h2>
+            <button id="close-l4-wizard-btn" class="text-gray-400 hover:text-red-500 transition-colors text-2xl font-bold">&times;</button>
+        </div>
+        
+        <div id="l4-step-1" class="space-y-4">
+            <p class="text-sm text-gray-700 font-medium">Generate a random 3D container and test your skills with different scenarios!</p>
+            <div class="flex flex-col gap-3 mt-4">
+                <button id="btn-l4-gen-q1" class="w-full bg-amber-500 hover:bg-amber-600 text-white font-bold py-2 px-3 rounded-lg shadow transition-colors text-sm">Generate: Water Volume</button>
+                <button id="btn-l4-gen-q2" class="w-full bg-amber-600 hover:bg-amber-700 text-white font-bold py-2 px-3 rounded-lg shadow transition-colors text-sm">Generate: Fill to Brim</button>
+            </div>
+        </div>
+
+        <div id="l4-step-2" class="space-y-4 hidden">
+            <div class="bg-amber-50 rounded-lg p-3 text-sm border border-amber-200">
+                <p class="font-bold text-amber-800 mb-1" id="l4-scenario-title">Scenario</p>
+                <p class="text-gray-700 text-xs" id="l4-scenario-desc"></p>
+            </div>
+            <button id="btn-l4-pour" class="w-full bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 rounded-lg shadow transition-colors text-sm flex items-center justify-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20"></path><path d="m17 22-5-5-5 5"></path><path d="M17 2V12c0 2.8-2.2 5-5 5s-5-2.2-5-5V2"></path></svg>
+                Pour Water
+            </button>
+        </div>
+
+        <div id="l4-step-3" class="space-y-4 hidden">
+            <div class="bg-blue-50 rounded-xl p-4 border border-blue-200">
+                <p class="text-blue-800 font-bold text-sm mb-2 text-center" id="l4-final-prompt"></p>
+                <button id="btn-l4-inspect" class="w-full bg-amber-600 hover:bg-amber-700 text-white font-bold py-2 rounded-lg shadow transition-colors text-sm mt-3">Inspect & Solve</button>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- Level 1 Volume Modal -->
+    <div id="volume-modal" class="fixed inset-0 bg-gray-900/40 z-50 hidden flex items-center justify-center backdrop-blur-sm opacity-0 transition-opacity duration-300">
+        <div class="bg-white p-6 sm:p-8 rounded-2xl shadow-2xl w-full max-w-lg mx-4 transform scale-95 transition-transform duration-300" id="volume-modal-content">
+            <div class="flex justify-between items-center mb-2">
+                <h2 class="text-2xl font-bold text-indigo-700">Find the Volume</h2>
+                <button id="close-modal-btn" class="text-gray-400 hover:text-red-500 transition-colors text-2xl font-bold">&times;</button>
+            </div>
+            <p class="text-sm text-gray-500 mb-6">Volume is the amount of space inside a 3D figure. Drag and drop the correct dimensions into the formula!</p>
+
+            <div class="bg-gray-50 rounded-xl p-6 border border-gray-100 mb-6 shadow-inner">
+                <div class="flex flex-wrap gap-3 justify-center mb-8 min-h-[48px]" id="draggable-container"></div>
+
+                <div class="flex flex-wrap items-center justify-center gap-2 sm:gap-4 text-xl sm:text-2xl font-bold text-gray-700 font-mono">
+                    <span class="text-indigo-600">Volume</span>
+                    <span>=</span>
+                    
+                    <div class="flex flex-col items-center gap-1">
+                        <div class="drop-zone-l1 w-14 h-12 sm:w-16 sm:h-14 border-2 border-dashed border-gray-300 rounded-lg flex items-center justify-center transition-colors cursor-pointer bg-white" data-expected="length" data-filled="false"></div>
+                        <span class="text-[10px] text-gray-500 font-sans tracking-wide uppercase">Length</span>
+                    </div>
+                    
+                    <span class="text-gray-400">×</span>
+                    
+                    <div class="flex flex-col items-center gap-1">
+                        <div class="drop-zone-l1 w-14 h-12 sm:w-16 sm:h-14 border-2 border-dashed border-gray-300 rounded-lg flex items-center justify-center transition-colors cursor-pointer bg-white" data-expected="base" data-filled="false"></div>
+                        <span class="text-[10px] text-gray-500 font-sans tracking-wide uppercase">Base</span>
+                    </div>
+
+                    <span class="text-gray-400">×</span>
+                    
+                    <div class="flex flex-col items-center gap-1">
+                        <div class="drop-zone-l1 w-14 h-12 sm:w-16 sm:h-14 border-2 border-dashed border-gray-300 rounded-lg flex items-center justify-center transition-colors cursor-pointer bg-white" data-expected="height" data-filled="false"></div>
+                        <span class="text-[10px] text-gray-500 font-sans tracking-wide uppercase">Height</span>
+                    </div>
+                </div>
+            </div>
+
+            <div id="calculation-section" class="mt-6 text-center hidden">
+                <p class="text-gray-700 font-semibold mb-3">Now, calculate the final volume:</p>
+                <div class="flex justify-center items-center gap-3 mb-4">
+                    <input type="number" id="student-answer" placeholder="?" class="w-32 px-4 py-2 border-2 border-indigo-200 rounded-xl text-center text-xl font-bold focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition-all">
+                    <span class="text-xl font-bold text-gray-600">cm³</span>
+                </div>
+                <button id="check-answer-btn" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-8 rounded-lg shadow transition-colors">Check Answer</button>
+                <p id="answer-feedback" class="mt-3 text-sm font-bold hidden"></p>
+                <div id="success-done-container" class="mt-4 hidden animate-bounce">
+                    <button id="finish-volume-btn" class="bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-2 px-8 rounded-lg shadow transition-colors">Done</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Water Volume Modal (Level 3 & 4 Q1) -->
+    <div id="water-volume-modal" class="fixed inset-0 bg-gray-900/40 z-50 hidden flex items-center justify-center backdrop-blur-sm opacity-0 transition-opacity duration-300">
+        <div class="bg-white p-6 sm:p-8 rounded-2xl shadow-2xl w-full max-w-lg mx-4 transform scale-95 transition-transform duration-300 overflow-y-auto max-h-[90vh]" id="water-volume-modal-content">
+            <div class="flex justify-between items-center mb-2">
+                <h2 class="text-2xl font-bold text-blue-700" id="water-modal-title">Calculate Volume</h2>
+                <button id="close-water-modal-btn" class="text-gray-400 hover:text-red-500 transition-colors text-2xl font-bold">&times;</button>
+            </div>
+            <p class="text-sm text-gray-500 mb-4" id="water-modal-desc">Look at the dimensions inside the container. What is the volume of the water?</p>
+
+            <div class="flex justify-center mb-4 bg-gray-50 rounded-xl py-4 border border-gray-100 shadow-inner">
+                <svg width="220" height="180" viewBox="0 0 160 160" class="overflow-visible mx-auto">
+                    <!-- Container Back walls inside -->
+                    <polygon points="80,20 130,45 80,70 30,45" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+                    <!-- Water Polygons -->
+                    <polygon points="80,50 130,75 80,100 30,75" fill="#60a5fa" opacity="0.85" stroke="#3b82f6" stroke-width="1"/>
+                    <polygon points="30,75 80,100 80,130 30,105" fill="#3b82f6" opacity="0.85"/>
+                    <polygon points="80,100 130,75 130,105 80,130" fill="#2563eb" opacity="0.85"/>
+                    <!-- Container Front Walls Glassy -->
+                    <polygon points="30,45 80,70 80,140 30,115" fill="rgba(241, 245, 249, 0.2)" stroke="#94a3b8" stroke-width="2" stroke-linejoin="round"/>
+                    <polygon points="80,70 130,45 130,115 80,140" fill="rgba(241, 245, 249, 0.1)" stroke="#94a3b8" stroke-width="2" stroke-linejoin="round"/>
+
+                    <!-- Dimension Lines & Text -->
+                    <line x1="25" y1="108" x2="75" y2="133" stroke="#ef4444" stroke-width="2" stroke-dasharray="4"/>
+                    <text x="25" y="145" font-size="12" fill="#ef4444" font-weight="bold" id="svg-water-l">L = 10</text>
+                    
+                    <line x1="85" y1="133" x2="135" y2="108" stroke="#3b82f6" stroke-width="2" stroke-dasharray="4"/>
+                    <text x="100" y="145" font-size="12" fill="#3b82f6" font-weight="bold" id="svg-water-b">B = 5</text>
+                    
+                    <line x1="20" y1="75" x2="20" y2="105" stroke="#0ea5e9" stroke-width="2" stroke-dasharray="4"/>
+                    <text x="-5" y="90" font-size="12" fill="#0ea5e9" font-weight="bold" id="svg-water-h">h = 6</text>
+                </svg>
+            </div>
+
+            <!-- Standard Water Volume UI -->
+            <div id="water-ui-standard" class="bg-blue-50 rounded-xl p-6 border border-blue-100 mb-6 shadow-inner space-y-4">
+                <div class="flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-4">
+                    <div class="flex flex-col items-center">
+                        <label class="text-[10px] font-bold text-gray-500 uppercase mb-1">Length</label>
+                        <input type="number" id="l3-ans-l" placeholder="?" class="w-20 px-2 py-2 border-2 border-gray-300 rounded-lg text-center text-lg font-bold focus:outline-none focus:border-blue-500">
+                    </div>
+                    <span class="text-gray-400 font-bold text-xl mt-4 sm:mt-0">×</span>
+                    <div class="flex flex-col items-center">
+                        <label class="text-[10px] font-bold text-gray-500 uppercase mb-1">Breadth</label>
+                        <input type="number" id="l3-ans-b" placeholder="?" class="w-20 px-2 py-2 border-2 border-gray-300 rounded-lg text-center text-lg font-bold focus:outline-none focus:border-blue-500">
+                    </div>
+                    <span class="text-gray-400 font-bold text-xl mt-4 sm:mt-0">×</span>
+                    <div class="flex flex-col items-center">
+                        <label class="text-[10px] font-bold text-blue-500 uppercase mb-1">Water Height</label>
+                        <input type="number" id="l3-ans-h" placeholder="?" class="w-20 px-2 py-2 border-2 border-blue-300 rounded-lg text-center text-lg font-bold focus:outline-none focus:border-blue-500">
+                    </div>
+                </div>
+                <div class="flex flex-col items-center pt-4 border-t border-blue-200 mt-4">
+                    <label class="text-xs font-bold text-blue-700 uppercase mb-1">Water Volume</label>
+                    <div class="flex items-center gap-2">
+                        <input type="number" id="l3-ans-vol" placeholder="Total Volume" class="w-36 px-4 py-2 border-2 border-blue-300 rounded-xl text-center text-xl font-bold focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-200">
+                        <span class="text-lg font-bold text-gray-600">cm³</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="text-center">
+                <button id="btn-check-water" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-8 rounded-lg shadow transition-colors">Check Answer</button>
+                <p id="water-feedback" class="mt-3 text-sm font-bold hidden"></p>
+                <div id="water-success-container" class="mt-4 hidden animate-bounce">
+                    <button id="btn-finish-water" class="bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-2 px-8 rounded-lg shadow transition-colors">Finish</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- Level 4 Advanced Fill-To-Brim Modal (Multi-Step) -->
+    <div id="l4-brim-modal" class="fixed inset-0 bg-gray-900/40 z-50 hidden flex items-center justify-center backdrop-blur-sm opacity-0 transition-opacity duration-300">
+        <div class="bg-white p-6 sm:p-8 rounded-2xl shadow-2xl w-full max-w-lg mx-4 transform scale-95 transition-transform duration-300 overflow-y-auto max-h-[90vh]" id="l4-brim-content">
+            
+            <div class="flex justify-between items-center mb-2">
+                <h2 class="text-2xl font-bold text-amber-600" id="l4-brim-title">Step 1: Total Capacity</h2>
+                <button id="close-brim-modal-btn" class="text-gray-400 hover:text-red-500 transition-colors text-2xl font-bold">&times;</button>
+            </div>
+
+            <!-- Part 1: Find Total Volume First -->
+            <div id="l4-brim-part1">
+                <p class="text-sm text-gray-600 font-medium mb-4">Before we calculate how much more water is needed, you must find the <strong>total volume</strong> of the empty container!</p>
+                
+                <div class="flex justify-center mb-4 bg-amber-50 rounded-xl py-4 border border-amber-100 shadow-inner">
+                    <svg width="200" height="160" viewBox="0 0 160 140" class="overflow-visible mx-auto">
+                        <polygon points="80,20 130,45 80,70 30,45" fill="#f8fafc" stroke="#94a3b8" stroke-width="2" stroke-linejoin="round"/>
+                        <polygon points="30,45 80,70 80,120 30,95" fill="#f1f5f9" stroke="#94a3b8" stroke-width="2" stroke-linejoin="round"/>
+                        <polygon points="80,70 130,45 130,95 80,120" fill="#e2e8f0" stroke="#94a3b8" stroke-width="2" stroke-linejoin="round"/>
+                        
+                        <line x1="25" y1="98" x2="75" y2="123" stroke="#ef4444" stroke-width="2" stroke-dasharray="4"/>
+                        <text x="25" y="135" font-size="12" fill="#ef4444" font-weight="bold" id="svg-brim-l">L = ?</text>
+                        <line x1="85" y1="123" x2="135" y2="98" stroke="#3b82f6" stroke-width="2" stroke-dasharray="4"/>
+                        <text x="100" y="135" font-size="12" fill="#3b82f6" font-weight="bold" id="svg-brim-b">B = ?</text>
+                        <line x1="20" y1="45" x2="20" y2="95" stroke="#22c55e" stroke-width="2" stroke-dasharray="4"/>
+                        <text x="0" y="75" font-size="12" fill="#22c55e" font-weight="bold" id="svg-brim-h">H = ?</text>
+                    </svg>
+                </div>
+
+                <div class="bg-gray-50 rounded-xl p-5 border border-gray-200 mb-4 shadow-inner">
+                    <div class="flex flex-wrap gap-2 justify-center mb-4 min-h-[40px]" id="l4-brim-draggables-pt1"></div>
+                    <div class="flex flex-wrap items-center justify-center gap-2 text-lg font-bold text-gray-700">
+                        <div class="drop-zone-l4-pt1 w-12 h-10 border-2 border-dashed border-gray-400 rounded flex items-center justify-center bg-white cursor-pointer" data-expected="length" data-filled="false"></div>
+                        <span class="text-gray-400">×</span>
+                        <div class="drop-zone-l4-pt1 w-12 h-10 border-2 border-dashed border-gray-400 rounded flex items-center justify-center bg-white cursor-pointer" data-expected="base" data-filled="false"></div>
+                        <span class="text-gray-400">×</span>
+                        <div class="drop-zone-l4-pt1 w-12 h-10 border-2 border-dashed border-gray-400 rounded flex items-center justify-center bg-white cursor-pointer" data-expected="height" data-filled="false"></div>
+                        <span>=</span>
+                        <input type="number" id="l4-brim-ans-total" placeholder="Total?" class="w-24 px-2 py-1 border-2 border-amber-300 rounded text-center focus:outline-none focus:border-amber-500">
+                    </div>
+                </div>
+
+                <div class="text-center">
+                    <button id="btn-l4-brim-check-pt1" class="bg-amber-500 hover:bg-amber-600 text-white font-bold py-2 px-6 rounded-lg shadow transition-colors text-sm">Check Total Volume</button>
+                    <p id="l4-brim-feedback-pt1" class="mt-2 text-sm font-bold hidden"></p>
+                    <button id="btn-l4-brim-next-pt1" class="hidden mt-3 bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-6 rounded-lg shadow transition-colors text-sm">Correct! Move to Next Step</button>
+                </div>
+            </div>
+
+            <!-- Part 2: Equation Builder -->
+            <div id="l4-brim-part2" class="hidden">
+                <p class="text-sm text-gray-600 font-medium mb-4">Build an equation to find out how much <strong class="text-blue-600">more water</strong> is needed to fill the container to the brim.</p>
+                
+                <div class="flex justify-around bg-blue-50 rounded-lg p-3 mb-5 border border-blue-200">
+                    <p class="text-sm text-gray-700 font-bold">Total Volume: <br><span class="text-lg text-amber-600" id="l4-brim-disp-total"></span> <span class="text-xs">cm³</span></p>
+                    <p class="text-sm text-gray-700 font-bold">Water Inside: <br><span class="text-lg text-blue-600" id="l4-brim-disp-water"></span> <span class="text-xs">cm³</span></p>
+                </div>
+
+                <div class="bg-gray-50 rounded-xl p-5 border border-gray-200 mb-4 shadow-inner">
+                    <p class="text-xs text-center font-bold text-gray-500 mb-3 uppercase tracking-wider">Drag numbers and operator</p>
+                    <div class="flex flex-wrap gap-2 justify-center mb-6 min-h-[40px]" id="l4-brim-draggables-pt2"></div>
+                    
+                    <div class="flex flex-wrap items-center justify-center gap-2 text-xl font-bold text-gray-700">
+                        <div class="drop-zone-l4-pt2 w-16 h-12 border-2 border-dashed border-gray-400 rounded flex items-center justify-center bg-white cursor-pointer" data-expected="total" data-filled="false"></div>
+                        <div class="drop-zone-l4-pt2 w-10 h-10 border-2 border-dashed border-blue-300 rounded flex items-center justify-center bg-white cursor-pointer text-blue-500" data-expected="minus" data-filled="false"></div>
+                        <div class="drop-zone-l4-pt2 w-16 h-12 border-2 border-dashed border-gray-400 rounded flex items-center justify-center bg-white cursor-pointer" data-expected="water" data-filled="false"></div>
+                        <span>=</span>
+                        <input type="number" id="l4-brim-ans-final" placeholder="Needed?" class="w-24 px-2 py-2 border-2 border-emerald-300 rounded text-center focus:outline-none focus:border-emerald-500 disabled:opacity-50">
+                    </div>
+                </div>
+
+                <div class="text-center">
+                    <button id="btn-l4-brim-check-pt2" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-6 rounded-lg shadow transition-colors text-sm">Check Final Answer</button>
+                    <p id="l4-brim-feedback-pt2" class="mt-2 text-sm font-bold hidden"></p>
+                    <button id="btn-l4-brim-finish" class="hidden mt-3 bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-2 px-6 rounded-lg shadow transition-colors text-sm animate-bounce">Finish Level</button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // Global variables for Three.js
+        let scene, camera, renderer, controls;
+        let cuboidGroup;
+        let smallCubesGroup; 
+        let waterGroup; 
+        let gridHelper, axesHelper;
+        
+        // Raycaster for face clicking
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+        let pointerDownPos = { x: 0, y: 0 };
+
+        // Dragging state variables
+        let isDraggingCuboid = false;
+        const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+        const dragIntersectPoint = new THREE.Vector3();
+        const dragOffset = new THREE.Vector3();
+        
+        // Level State Flags
+        let isLevel2Active = false;
+        let isLevel3Active = false; 
+        let isLevel4Active = false;
+        
+        // Water variables
+        let l3WaterHeight = 0;
+        let l3WaterPoured = false;
+        
+        let l4L = 0, l4B = 0, l4H = 0;
+        let l4QType = 1; 
+
+        // Level 2 Packing state variables
+        let packS = 1;
+        let packMaxL = 0, packMaxB = 0, packMaxH = 0;
+        let currentPackL = 0, currentPackB = 0, currentPackH = 0;
+        let packStartX = 0, packStartY = 0, packStartZ = 0;
+
+        window.onload = function() {
+            initThreeJS();
+            setupEventListeners();
+            generateCuboid(); 
+            animate();
+        };
+
+        function initThreeJS() {
+            const container = document.getElementById('canvas-container');
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color('#f8fafc'); 
+            scene.fog = new THREE.Fog('#f8fafc', 20, 100);
+
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(20, 15, 20);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+            controls.maxDistance = 200;
+            controls.minDistance = 2;
+            controls.maxPolarAngle = Math.PI / 2 + 0.1;
+
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.6); 
+            scene.add(ambientLight);
+
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            directionalLight.position.set(20, 40, 20);
+            directionalLight.castShadow = true;
+            directionalLight.shadow.mapSize.width = 2048;
+            directionalLight.shadow.mapSize.height = 2048;
+            directionalLight.shadow.camera.near = 0.5;
+            directionalLight.shadow.camera.far = 150;
+            const d = 30;
+            directionalLight.shadow.camera.left = -d;
+            directionalLight.shadow.camera.right = d;
+            directionalLight.shadow.camera.top = d;
+            directionalLight.shadow.camera.bottom = -d;
+            scene.add(directionalLight);
+            
+            const fillLight = new THREE.DirectionalLight(0xe0e7ff, 0.3); 
+            fillLight.position.set(-20, 10, -20);
+            scene.add(fillLight);
+
+            gridHelper = new THREE.GridHelper(100, 100, 0x94a3b8, 0xe2e8f0);
+            gridHelper.position.y = -0.01; 
+            scene.add(gridHelper);
+
+            axesHelper = new THREE.AxesHelper(15);
+            const colors = axesHelper.geometry.attributes.color;
+            colors.setXYZ(0, 1, 0, 0); 
+            colors.setXYZ(1, 1, 0, 0);
+            colors.setXYZ(2, 0, 1, 0); 
+            colors.setXYZ(3, 0, 1, 0);
+            colors.setXYZ(4, 0, 0, 1); 
+            colors.setXYZ(5, 0, 0, 1);
+            scene.add(axesHelper);
+
+            const planeGeometry = new THREE.PlaneGeometry(200, 200);
+            const planeMaterial = new THREE.ShadowMaterial({ opacity: 0.05 });
+            const plane = new THREE.Mesh(planeGeometry, planeMaterial);
+            plane.rotation.x = -Math.PI / 2;
+            plane.receiveShadow = true;
+            scene.add(plane);
+
+            cuboidGroup = new THREE.Group();
+            scene.add(cuboidGroup);
+            
+            smallCubesGroup = new THREE.Group();
+            scene.add(smallCubesGroup);
+
+            waterGroup = new THREE.Group();
+            scene.add(waterGroup);
+
+            window.addEventListener('resize', onWindowResize, false);
+        }
+
+        function setupEventListeners() {
+            document.getElementById('generate-btn')?.addEventListener('click', () => { closeAllLevels(); generateCuboid(); });
+            document.getElementById('reset-cam-btn')?.addEventListener('click', resetCamera);
+            
+            const inputs = ['input-length', 'input-base', 'input-height'];
+            inputs.forEach(id => {
+                document.getElementById(id)?.addEventListener('keypress', function (e) {
+                    if (e.key === 'Enter') { closeAllLevels(); generateCuboid(); }
+                });
+            });
+
+            // Level Initializers
+            document.getElementById('btn-level-1')?.addEventListener('click', openVolumeModal);
+            document.getElementById('btn-level-2')?.addEventListener('click', startLevel2);
+            document.getElementById('btn-level-3')?.addEventListener('click', startLevel3);
+            document.getElementById('btn-level-4')?.addEventListener('click', startLevel4);
+
+            // Level 1
+            document.getElementById('close-modal-btn')?.addEventListener('click', closeVolumeModal);
+            document.getElementById('finish-volume-btn')?.addEventListener('click', closeVolumeModal);
+            document.getElementById('check-answer-btn')?.addEventListener('click', checkStudentAnswer);
+
+            document.querySelectorAll('.drop-zone-l1').forEach(zone => {
+                zone.addEventListener('dragover', (e) => { e.preventDefault(); if (zone.dataset.filled === "false") zone.classList.add('drop-active'); });
+                zone.addEventListener('dragleave', (e) => { zone.classList.remove('drop-active'); });
+                zone.addEventListener('drop', handleDropL1);
+                zone.addEventListener('click', handleDropZoneClickL1); 
+            });
+
+            // Level 2 (Packing)
+            document.getElementById('close-pack-wizard-btn')?.addEventListener('click', closeLevel2);
+            document.getElementById('btn-pack-done')?.addEventListener('click', closeLevel2);
+            document.getElementById('btn-pack-reset-level')?.addEventListener('click', resetLevel2Wizard);
+            document.getElementById('btn-pack-continue')?.addEventListener('click', () => { closeLevel2(); startLevel3(); });
+            document.getElementById('btn-pack-start')?.addEventListener('click', submitPackStep0);
+            
+            document.getElementById('btn-pack-step-4')?.addEventListener('click', submitPackStep4);
+
+            document.getElementById('btn-pack-reset-l')?.addEventListener('click', () => resetCurrentPackStep('l'));
+            document.getElementById('btn-pack-reset-b')?.addEventListener('click', () => resetCurrentPackStep('b'));
+            document.getElementById('btn-pack-reset-h')?.addEventListener('click', () => resetCurrentPackStep('h'));
+
+            const sourceCube = document.getElementById('draggable-source-cube');
+            if (sourceCube) {
+                sourceCube.addEventListener('dragstart', (e) => {
+                    e.dataTransfer.setData('text/plain', 'pack-cube');
+                    setTimeout(() => e.target.classList.add('opacity-50'), 0);
+                });
+                sourceCube.addEventListener('dragend', (e) => { e.target.classList.remove('opacity-50'); });
+            }
+
+            ['pack-drop-l', 'pack-drop-b', 'pack-drop-h'].forEach(id => {
+                const zone = document.getElementById(id);
+                if(zone) {
+                    zone.addEventListener('dragover', (e) => {
+                        e.preventDefault();
+                        if(!zone.classList.contains('hidden')) zone.classList.add('bg-purple-100', 'border-purple-400');
+                    });
+                    zone.addEventListener('dragleave', () => { zone.classList.remove('bg-purple-100', 'border-purple-400'); });
+                    zone.addEventListener('drop', (e) => {
+                        e.preventDefault();
+                        zone.classList.remove('bg-purple-100', 'border-purple-400');
+                        if (e.dataTransfer.getData('text/plain') === 'pack-cube') handlePackDrop(id);
+                    });
+                    zone.addEventListener('click', () => handlePackDrop(id));
+                }
+            });
+
+            // Level 3 & 4 (Water) 
+            document.getElementById('close-l3-wizard-btn')?.addEventListener('click', closeLevel3);
+            document.getElementById('btn-l3-pour')?.addEventListener('click', pourWaterLevel3);
+            document.getElementById('btn-l3-inspect')?.addEventListener('click', openWaterModal);
+            
+            document.getElementById('close-l4-wizard-btn')?.addEventListener('click', closeLevel4);
+            document.getElementById('btn-l4-gen-q1')?.addEventListener('click', () => generateL4Problem(1));
+            document.getElementById('btn-l4-gen-q2')?.addEventListener('click', () => generateL4Problem(2));
+            document.getElementById('btn-l4-pour')?.addEventListener('click', pourWaterLevel4);
+            document.getElementById('btn-l4-inspect')?.addEventListener('click', openWaterModal);
+
+            document.getElementById('close-water-modal-btn')?.addEventListener('click', () => { document.getElementById('water-volume-modal').classList.add('hidden'); });
+            document.getElementById('btn-check-water')?.addEventListener('click', checkWaterAnswer);
+            document.getElementById('btn-finish-water')?.addEventListener('click', () => {
+                document.getElementById('water-volume-modal').classList.add('hidden');
+                if(isLevel3Active) closeLevel3();
+                if(isLevel4Active) {
+                    document.getElementById('l4-step-3').classList.add('hidden');
+                    document.getElementById('l4-step-1').classList.remove('hidden');
+                }
+            });
+
+            // L4 Brim Modal
+            document.getElementById('close-brim-modal-btn')?.addEventListener('click', () => document.getElementById('l4-brim-modal').classList.add('hidden'));
+            document.getElementById('btn-l4-brim-check-pt1')?.addEventListener('click', checkL4BrimPart1);
+            document.getElementById('btn-l4-brim-next-pt1')?.addEventListener('click', nextL4BrimStep);
+            document.getElementById('btn-l4-brim-check-pt2')?.addEventListener('click', checkL4BrimPart2);
+            document.getElementById('btn-l4-brim-finish')?.addEventListener('click', finishL4Brim);
+
+            document.querySelectorAll('.drop-zone-l4-pt1').forEach(zone => {
+                zone.addEventListener('dragover', (e) => { e.preventDefault(); if (zone.dataset.filled === "false") zone.classList.add('drop-active'); });
+                zone.addEventListener('dragleave', (e) => { zone.classList.remove('drop-active'); });
+                zone.addEventListener('drop', (e) => handleDropGeneric(e, 'l4pt1'));
+                zone.addEventListener('click', (e) => handleDropZoneClickGeneric(e, 'l4pt1')); 
+            });
+
+            document.querySelectorAll('.drop-zone-l4-pt2').forEach(zone => {
+                zone.addEventListener('dragover', (e) => { e.preventDefault(); if (zone.dataset.filled === "false") zone.classList.add('drop-active'); });
+                zone.addEventListener('dragleave', (e) => { zone.classList.remove('drop-active'); });
+                zone.addEventListener('drop', (e) => handleDropGeneric(e, 'l4pt2'));
+                zone.addEventListener('click', (e) => handleDropZoneClickGeneric(e, 'l4pt2')); 
+            });
+
+            // Object Dragging & Canvas Click
+            renderer.domElement.addEventListener('pointerdown', (e) => {
+                pointerDownPos = { x: e.clientX, y: e.clientY };
+                mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+                mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+                raycaster.setFromCamera(mouse, camera);
+                
+                const intersects = raycaster.intersectObject(cuboidGroup, true);
+                if (intersects.length > 0) {
+                    isDraggingCuboid = true;
+                    controls.enabled = false; 
+                    if (raycaster.ray.intersectPlane(dragPlane, dragIntersectPoint)) {
+                        dragOffset.copy(cuboidGroup.position).sub(dragIntersectPoint);
+                    }
+                }
+            });
+
+            renderer.domElement.addEventListener('pointermove', (e) => {
+                if (!isDraggingCuboid) return;
+                mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+                mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+                raycaster.setFromCamera(mouse, camera);
+                
+                if (raycaster.ray.intersectPlane(dragPlane, dragIntersectPoint)) {
+                    cuboidGroup.position.x = dragIntersectPoint.x + dragOffset.x;
+                    cuboidGroup.position.z = dragIntersectPoint.z + dragOffset.z;
+                    
+                    smallCubesGroup.position.x = cuboidGroup.position.x;
+                    smallCubesGroup.position.z = cuboidGroup.position.z;
+
+                    waterGroup.position.x = cuboidGroup.position.x;
+                    waterGroup.position.z = cuboidGroup.position.z;
+                }
+            });
+
+            renderer.domElement.addEventListener('pointerup', (e) => {
+                isDraggingCuboid = false;
+                controls.enabled = true;
+                const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+                if (dist < 5) handleCanvasClick(e);
+            });
+            
+            renderer.domElement.addEventListener('pointerleave', () => {
+                isDraggingCuboid = false;
+                controls.enabled = true;
+            });
+        }
+
+        function closeAllLevels() {
+            closeLevel2();
+            closeLevel3();
+            closeLevel4();
+            document.getElementById('l4-brim-modal').classList.add('hidden');
+        }
+
+        // ----------------------------------------------------
+        // --- LEVEL 1 & GENERIC DRAG & DROP LOGIC ---
+        // ----------------------------------------------------
+        let draggedItemType = null;
+        let selectedElement = null; 
+
+        function openVolumeModal() {
+            closeAllLevels();
+            const modal = document.getElementById('volume-modal');
+            const content = document.getElementById('volume-modal-content');
+            modal.classList.remove('hidden');
+            requestAnimationFrame(() => {
+                modal.classList.remove('opacity-0');
+                modal.classList.add('opacity-100');
+                content.classList.remove('scale-95');
+                content.classList.add('scale-100');
+            });
+            initDragAndDropL1();
+        }
+
+        function closeVolumeModal() {
+            const modal = document.getElementById('volume-modal');
+            const content = document.getElementById('volume-modal-content');
+            modal.classList.remove('opacity-100');
+            modal.classList.add('opacity-0');
+            content.classList.remove('scale-100');
+            content.classList.add('scale-95');
+            setTimeout(() => { modal.classList.add('hidden'); }, 300);
+        }
+
+        function initDragAndDropL1() {
+            const l = document.getElementById('input-length').value;
+            const b = document.getElementById('input-base').value;
+            const h = document.getElementById('input-height').value;
+            
+            draggedItemType = null;
+            selectedElement = null;
+
+            const container = document.getElementById('draggable-container');
+            container.innerHTML = `
+                <div draggable="true" data-type="length" class="cursor-grab active:cursor-grabbing bg-white text-gray-800 px-4 py-2 rounded-lg font-bold border border-gray-300 shadow-sm transition-transform hover:-translate-y-1 select-none flex items-center gap-1"><span class="text-xs font-normal opacity-70">L:</span> ${l}</div>
+                <div draggable="true" data-type="base" class="cursor-grab active:cursor-grabbing bg-white text-gray-800 px-4 py-2 rounded-lg font-bold border border-gray-300 shadow-sm transition-transform hover:-translate-y-1 select-none flex items-center gap-1"><span class="text-xs font-normal opacity-70">B:</span> ${b}</div>
+                <div draggable="true" data-type="height" class="cursor-grab active:cursor-grabbing bg-white text-gray-800 px-4 py-2 rounded-lg font-bold border border-gray-300 shadow-sm transition-transform hover:-translate-y-1 select-none flex items-center gap-1"><span class="text-xs font-normal opacity-70">H:</span> ${h}</div>
+            `;
+
+            document.querySelectorAll('.drop-zone-l1').forEach(zone => {
+                zone.innerHTML = '';
+                zone.classList.remove('drop-active', 'drop-error', 'border-solid', 'bg-gray-50');
+                zone.classList.add('border-dashed');
+                zone.dataset.filled = "false";
+            });
+
+            document.getElementById('calculation-section').classList.add('hidden');
+            const studentInput = document.getElementById('student-answer');
+            if (studentInput) {
+                studentInput.value = '';
+                studentInput.disabled = false;
+                studentInput.classList.remove('border-red-400', 'border-emerald-400', 'bg-red-50', 'bg-emerald-50');
+                studentInput.classList.add('border-indigo-200');
+            }
+            document.getElementById('answer-feedback').classList.add('hidden');
+            document.getElementById('success-done-container').classList.add('hidden');
+            document.getElementById('check-answer-btn').classList.remove('hidden');
+
+            document.querySelectorAll('#draggable-container > div').forEach(item => attachDraggableEvents(item));
+        }
+
+        function attachDraggableEvents(item) {
+            item.addEventListener('dragstart', dragStart);
+            item.addEventListener('dragend', dragEnd);
+            item.addEventListener('click', handleDraggableClick); 
+        }
+
+        function dragStart(e) {
+            draggedItemType = e.target.dataset.type;
+            selectedElement = e.target;
+            setTimeout(() => e.target.classList.add('opacity-50'), 0);
+        }
+
+        function dragEnd(e) {
+            e.target.classList.remove('opacity-50');
+            document.querySelectorAll('[data-type]').forEach(div => div.classList.remove('ring-4', 'ring-indigo-300', 'shadow-lg'));
+            selectedElement = null;
+            draggedItemType = null;
+        }
+
+        function handleDraggableClick(e) {
+            document.querySelectorAll('[data-type]').forEach(div => div.classList.remove('ring-4', 'ring-indigo-300', 'shadow-lg'));
+            selectedElement = e.currentTarget;
+            draggedItemType = selectedElement.dataset.type;
+            selectedElement.classList.add('ring-4', 'ring-indigo-300', 'shadow-lg');
+        }
+
+        // Generic placement processor
+        function processPlacementGeneric(zone, typeContext) {
+            if (zone.dataset.filled === "true" || !selectedElement) return;
+            if (zone.dataset.expected === draggedItemType) {
+                zone.appendChild(selectedElement);
+                zone.dataset.filled = "true";
+                zone.classList.remove('border-dashed', 'drop-active', 'drop-error');
+                zone.classList.add('border-solid', 'bg-gray-50');
+                selectedElement.classList.remove('hover:-translate-y-1', 'cursor-grab', 'active:cursor-grabbing');
+                
+                // Triggers
+                if (typeContext === 'l1') checkL1EquationCompletion();
+                else if (typeContext === 'l4pt1') checkL4EqPt1Completion();
+                else if (typeContext === 'l4pt2') checkL4EqPt2Completion();
+
+            } else {
+                zone.classList.add('drop-error');
+                setTimeout(() => zone.classList.remove('drop-error'), 400);
+            }
+        }
+
+        // L1 Wrappers
+        function handleDropL1(e) {
+            e.preventDefault(); e.currentTarget.classList.remove('drop-active');
+            processPlacementGeneric(e.currentTarget, 'l1');
+        }
+        function handleDropZoneClickL1(e) {
+            if (!selectedElement) return;
+            processPlacementGeneric(e.currentTarget, 'l1');
+            if(selectedElement) selectedElement.classList.remove('ring-4', 'ring-indigo-300', 'shadow-lg');
+            selectedElement = null; draggedItemType = null;
+        }
+        
+        // L4 Generic Wrappers
+        function handleDropGeneric(e, typeContext) {
+            e.preventDefault(); e.currentTarget.classList.remove('drop-active');
+            processPlacementGeneric(e.currentTarget, typeContext);
+        }
+        function handleDropZoneClickGeneric(e, typeContext) {
+            if (!selectedElement) return;
+            processPlacementGeneric(e.currentTarget, typeContext);
+            if(selectedElement) selectedElement.classList.remove('ring-4', 'ring-indigo-300', 'shadow-lg');
+            selectedElement = null; draggedItemType = null;
+        }
+
+
+        function checkL1EquationCompletion() {
+            let allFilled = true;
+            document.querySelectorAll('.drop-zone-l1').forEach(z => { if (z.dataset.filled === "false") allFilled = false; });
+            if (allFilled) document.getElementById('calculation-section').classList.remove('hidden');
+        }
+
+        function checkStudentAnswer() {
+            const l = parseFloat(document.getElementById('input-length').value);
+            const b = parseFloat(document.getElementById('input-base').value);
+            const h = parseFloat(document.getElementById('input-height').value);
+            const correctVol = (l * b * h).toFixed(1);
+            
+            const studentInput = document.getElementById('student-answer').value;
+            const feedback = document.getElementById('answer-feedback');
+            const inputField = document.getElementById('student-answer');
+            
+            if (!studentInput) {
+                feedback.textContent = "Please enter a number.";
+                feedback.className = "mt-3 text-sm font-bold text-red-500 block";
+                return;
+            }
+
+            if (parseFloat(studentInput) === parseFloat(correctVol)) {
+                feedback.textContent = "Correct! Great job calculating.";
+                feedback.className = "mt-3 text-sm font-bold text-emerald-600 block";
+                inputField.classList.replace('border-indigo-200', 'border-emerald-400');
+                inputField.classList.add('bg-emerald-50');
+                inputField.disabled = true;
+                document.getElementById('check-answer-btn').classList.add('hidden');
+                document.getElementById('success-done-container').classList.remove('hidden');
+            } else {
+                feedback.textContent = "Not quite. Try multiplying them again!";
+                feedback.className = "mt-3 text-sm font-bold text-red-500 block animate-pulse";
+                inputField.classList.replace('border-indigo-200', 'border-red-400');
+                inputField.classList.add('bg-red-50');
+            }
+        }
+
+        // ----------------------------------------------------
+        // --- LEVEL 2: PACKING CUBES WIZARD ---
+        // ----------------------------------------------------
+
+        function showPackError(msg) {
+            const err = document.getElementById('pack-error-msg');
+            err.textContent = msg;
+            err.classList.remove('hidden', 'bg-emerald-50', 'border-emerald-200', 'text-emerald-600');
+            err.classList.add('bg-red-50', 'border-red-200', 'text-red-500');
+            setTimeout(() => err.classList.add('hidden'), 3500);
+        }
+
+        function showPackSuccess(msg) {
+            const err = document.getElementById('pack-error-msg');
+            err.textContent = msg;
+            err.classList.remove('hidden', 'bg-red-50', 'border-red-200', 'text-red-500');
+            err.classList.add('bg-emerald-50', 'border-emerald-200', 'text-emerald-600');
+            setTimeout(() => {
+                err.classList.add('hidden');
+                err.classList.remove('bg-emerald-50', 'border-emerald-200', 'text-emerald-600');
+                err.classList.add('bg-red-50', 'border-red-200', 'text-red-500');
+            }, 1500);
+        }
+
+        function startLevel2() {
+            closeAllLevels();
+            isLevel2Active = true;
+            shiftCameraForPanel();
+
+            const L = parseFloat(document.getElementById('input-length').value);
+            const B = parseFloat(document.getElementById('input-base').value);
+            const H = parseFloat(document.getElementById('input-height').value);
+            
+            document.getElementById('pack-disp-target-l').innerText = L;
+            document.getElementById('pack-disp-target-b').innerText = B;
+            document.getElementById('pack-disp-target-h').innerText = H;
+
+            document.getElementById('main-ui-overlay').classList.add('opacity-0', 'pointer-events-none');
+            const panel = document.getElementById('pack-wizard-panel');
+            panel.classList.remove('hidden');
+            
+            ['pack-step-1', 'pack-step-2', 'pack-step-3', 'pack-step-4', 'pack-success-container'].forEach(id => {
+                document.getElementById(id).classList.add('hidden');
+            });
+            document.getElementById('pack-step-0').classList.remove('hidden');
+            document.getElementById('btn-pack-step-4').classList.remove('hidden');
+            
+            ['l', 'b', 'h'].forEach(dim => {
+                document.getElementById(`pack-drop-${dim}`).classList.remove('hidden');
+                document.getElementById(`pack-drop-${dim}`).textContent = `Drop Here`;
+                document.getElementById(`pack-ans-${dim}-container`).classList.add('hidden');
+                
+                const ansInput = document.getElementById(`pack-ans-${dim}`);
+                ansInput.value = '0';
+                ansInput.classList.remove('bg-emerald-50', 'border-emerald-500', 'text-emerald-600');
+                ansInput.classList.add('bg-gray-100', 'border-gray-300');
+            });
+
+            document.getElementById('pack-ans-total').value = '';
+            document.getElementById('pack-ans-total').classList.remove('border-red-500', 'bg-red-50', 'border-emerald-500', 'bg-emerald-50');
+            document.getElementById('pack-ans-total').disabled = false;
+            
+            document.getElementById('pack-cube-s').value = '1';
+            document.getElementById('pack-cube-s').disabled = false;
+            
+            const cuboid = cuboidGroup.children[0];
+            if(cuboid && cuboid.material) {
+                cuboid.material.forEach(m => {
+                    m.transparent = true;
+                    m.opacity = 0.15;
+                    m.depthWrite = false; 
+                });
+            }
+            clearSmallCubes();
+        }
+
+        function resetLevel2Wizard() {
+            ['pack-step-1', 'pack-step-2', 'pack-step-3', 'pack-step-4', 'pack-success-container'].forEach(id => {
+                document.getElementById(id).classList.add('hidden');
+            });
+            
+            document.getElementById('pack-step-0').classList.remove('hidden');
+            document.getElementById('btn-pack-step-4').classList.remove('hidden');
+            
+            ['l', 'b', 'h'].forEach(dim => {
+                document.getElementById(`pack-drop-${dim}`).classList.remove('hidden');
+                document.getElementById(`pack-drop-${dim}`).textContent = `Drop Here`;
+                document.getElementById(`pack-ans-${dim}-container`).classList.add('hidden');
+                
+                const ansInput = document.getElementById(`pack-ans-${dim}`);
+                ansInput.value = '0';
+                ansInput.classList.remove('bg-emerald-50', 'border-emerald-500', 'text-emerald-600');
+                ansInput.classList.add('bg-gray-100', 'border-gray-300');
+            });
+
+            document.getElementById('pack-ans-total').value = '';
+            document.getElementById('pack-ans-total').classList.remove('border-red-500', 'bg-red-50', 'border-emerald-500', 'bg-emerald-50');
+            document.getElementById('pack-ans-total').disabled = false;
+            
+            const sInput = document.getElementById('pack-cube-s');
+            sInput.disabled = false;
+            if (sInput.value === '1') sInput.value = '2';
+            
+            document.getElementById('pack-cube-dock').classList.add('hidden');
+            clearSmallCubes();
+        }
+
+        function resetCurrentPackStep(dim) {
+            if (dim === 'l') {
+                currentPackL = 0;
+                drawSmallCubes(0, 0, 0);
+                document.getElementById('pack-drop-l').textContent = `Drop Cube Here (0)`;
+                document.getElementById('pack-ans-l').value = '0';
+            } else if (dim === 'b') {
+                currentPackB = 1; 
+                drawSmallCubes(packMaxL, currentPackB, 1);
+                document.getElementById('pack-drop-b').textContent = `Drop Row Here (Current: 1)`;
+                document.getElementById('pack-ans-b').value = '1';
+            } else if (dim === 'h') {
+                currentPackH = 1; 
+                drawSmallCubes(packMaxL, packMaxB, currentPackH);
+                document.getElementById('pack-drop-h').textContent = `Drop Layer Here (Current: 1)`;
+                document.getElementById('pack-ans-h').value = '1';
+            }
+        }
+
+        function closeLevel2() {
+            if (!isLevel2Active) return;
+            isLevel2Active = false;
+            resetCameraOffset();
+            
+            document.getElementById('pack-wizard-panel').classList.add('hidden');
+            document.getElementById('pack-cube-dock').classList.add('hidden');
+            document.getElementById('main-ui-overlay').classList.remove('opacity-0', 'pointer-events-none');
+            
+            const cuboid = cuboidGroup.children[0];
+            if(cuboid && cuboid.material) {
+                cuboid.material.forEach(m => { m.opacity = 0.9; m.depthWrite = true; });
+            }
+            clearSmallCubes();
+        }
+
+        function clearSmallCubes() {
+            while(smallCubesGroup.children.length > 0) {
+                const child = smallCubesGroup.children[0];
+                smallCubesGroup.remove(child);
+                if(child.geometry) child.geometry.dispose();
+                if(child.material) {
+                    if(Array.isArray(child.material)) child.material.forEach(m => m.dispose());
+                    else child.material.dispose();
+                }
+            }
+        }
+
+        function drawSmallCubes(numL, numB, numH) {
+            clearSmallCubes();
+            if (numL <= 0 || numB <= 0 || numH <= 0) return; 
+
+            const geo = new THREE.BoxGeometry(packS, packS, packS);
+            const mat = new THREE.MeshStandardMaterial({ color: 0x9333ea, roughness: 0.2, metalness: 0.1 });
+            const edgeGeo = new THREE.EdgesGeometry(geo);
+            const edgeMat = new THREE.LineBasicMaterial({ color: 0x4c1d95, linewidth: 2 }); 
+
+            for(let y=0; y<numH; y++){
+                for(let z=0; z<numB; z++){
+                    for(let x=0; x<numL; x++){
+                        const mesh = new THREE.Mesh(geo, mat);
+                        const edges = new THREE.LineSegments(edgeGeo, edgeMat);
+                        mesh.add(edges);
+                        mesh.position.set(packStartX + x * packS, packStartY + y * packS, packStartZ + z * packS);
+                        smallCubesGroup.add(mesh);
+                    }
+                }
+            }
+        }
+
+        function handlePackDrop(id) {
+            if (id === 'pack-drop-l') {
+                currentPackL++;
+                drawSmallCubes(currentPackL, 1, 1);
+                document.getElementById('pack-drop-l').textContent = `Drop Cube Here (${currentPackL})`;
+                document.getElementById('pack-ans-l').value = currentPackL;
+
+                if (currentPackL === packMaxL) {
+                    showPackSuccess("Perfect! Length is full.");
+                    const ansL = document.getElementById('pack-ans-l');
+                    ansL.classList.remove('bg-gray-100', 'border-gray-300');
+                    ansL.classList.add('bg-emerald-50', 'border-emerald-500', 'text-emerald-600');
+                    
+                    setTimeout(() => {
+                        document.getElementById('pack-step-1').classList.add('hidden');
+                        document.getElementById('pack-step-2').classList.remove('hidden');
+                        document.getElementById('pack-drop-b').textContent = `Drop Row Here (Current: 1)`;
+                        currentPackB = 1; 
+                        document.getElementById('pack-ans-b').value = 1;
+                        drawSmallCubes(packMaxL, currentPackB, 1);
+                        if(currentPackB === packMaxB) setTimeout(() => handlePackDrop('pack-drop-b'), 500); 
+                    }, 1500);
+                } else if (currentPackL > packMaxL) {
+                    resetCurrentPackStep('l');
+                    showPackError("Oops, you placed too many cubes! The length has been reset.");
+                }
+
+            } else if (id === 'pack-drop-b') {
+                if (currentPackB < packMaxB) {
+                    currentPackB++;
+                    drawSmallCubes(packMaxL, currentPackB, 1);
+                    document.getElementById('pack-drop-b').textContent = `Drop Row Here (${currentPackB})`;
+                    document.getElementById('pack-ans-b').value = currentPackB;
+                }
+
+                if (currentPackB === packMaxB) {
+                    showPackSuccess("Perfect! Base is full.");
+                    const ansB = document.getElementById('pack-ans-b');
+                    ansB.classList.remove('bg-gray-100', 'border-gray-300');
+                    ansB.classList.add('bg-emerald-50', 'border-emerald-500', 'text-emerald-600');
+                    
+                    setTimeout(() => {
+                        document.getElementById('pack-step-2').classList.add('hidden');
+                        document.getElementById('pack-step-3').classList.remove('hidden');
+                        document.getElementById('pack-drop-h').textContent = `Drop Layer Here (Current: 1)`;
+                        currentPackH = 1;
+                        document.getElementById('pack-ans-h').value = 1;
+                        drawSmallCubes(packMaxL, packMaxB, currentPackH);
+                        if(currentPackH === packMaxH) setTimeout(() => handlePackDrop('pack-drop-h'), 500);
+                    }, 1500);
+                } else if (currentPackB > packMaxB) {
+                    resetCurrentPackStep('b');
+                    showPackError("Oops, you placed too many rows! The breadth has been reset.");
+                }
+
+            } else if (id === 'pack-drop-h') {
+                if (currentPackH < packMaxH) {
+                    currentPackH++;
+                    drawSmallCubes(packMaxL, packMaxB, currentPackH);
+                    document.getElementById('pack-drop-h').textContent = `Drop Layer Here (${currentPackH})`;
+                    document.getElementById('pack-ans-h').value = currentPackH;
+                }
+
+                if (currentPackH === packMaxH) {
+                    showPackSuccess("Perfect! Container is full.");
+                    const ansH = document.getElementById('pack-ans-h');
+                    ansH.classList.remove('bg-gray-100', 'border-gray-300');
+                    ansH.classList.add('bg-emerald-50', 'border-emerald-500', 'text-emerald-600');
+                    
+                    setTimeout(() => {
+                        document.getElementById('pack-disp-l').textContent = packMaxL;
+                        document.getElementById('pack-disp-b').textContent = packMaxB;
+                        document.getElementById('pack-disp-h').textContent = packMaxH;
+
+                        document.getElementById('pack-step-3').classList.add('hidden');
+                        document.getElementById('pack-step-4').classList.remove('hidden');
+                        document.getElementById('pack-cube-dock').classList.add('hidden');
+                    }, 1500);
+                } else if (currentPackH > packMaxH) {
+                    resetCurrentPackStep('h');
+                    showPackError("Oops, you placed too many layers! The height has been reset.");
+                }
+            }
+        }
+
+        function submitPackStep0() {
+            const s = parseFloat(document.getElementById('pack-cube-s').value);
+            if(!s || s<=0) return showPackError('Please enter a valid size greater than 0.');
+            
+            const L = parseFloat(document.getElementById('input-length').value);
+            const B = parseFloat(document.getElementById('input-base').value);
+            const H = parseFloat(document.getElementById('input-height').value);
+            
+            packS = s;
+            packMaxL = Math.floor(L / packS);
+            packMaxB = Math.floor(B / packS);
+            packMaxH = Math.floor(H / packS);
+            
+            currentPackL = 0; currentPackB = 0; currentPackH = 0;
+
+            if(packMaxL === 0 || packMaxB === 0 || packMaxH === 0) {
+                return showPackError('This cube is too big to fit even one inside the figure!');
+            }
+
+            document.getElementById('dock-cube-label').innerText = `${packS}cm³`;
+
+            packStartX = -L/2 + packS/2;
+            packStartY = 0 + packS/2;
+            packStartZ = -B/2 + packS/2; 
+
+            document.getElementById('pack-cube-s').disabled = true;
+            document.getElementById('pack-step-0').classList.add('hidden');
+            
+            document.getElementById('pack-cube-dock').classList.remove('hidden');
+            document.getElementById('pack-step-1').classList.remove('hidden');
+            document.getElementById('pack-ans-l-container').classList.remove('hidden'); // Show tracker immediately
+            document.getElementById('pack-drop-l').textContent = `Drop Cube Here (0)`;
+        }
+
+        function submitPackStep4() {
+            const ans = parseInt(document.getElementById('pack-ans-total').value);
+            if(isNaN(ans)) return showPackError('Please enter the total number.');
+            
+            const totalCubes = packMaxL * packMaxB * packMaxH;
+            const inputEl = document.getElementById('pack-ans-total');
+
+            if(ans === totalCubes) {
+                inputEl.disabled = true;
+                inputEl.classList.add('bg-emerald-50', 'border-emerald-500');
+                document.getElementById('btn-pack-step-4').classList.add('hidden');
+                document.getElementById('pack-success-container').classList.remove('hidden');
+            } else {
+                inputEl.classList.add('bg-red-50', 'border-red-500');
+                setTimeout(() => inputEl.classList.remove('bg-red-50', 'border-red-500'), 500);
+                showPackError('Incorrect. Multiply your previous answers: Length × Breadth × Height');
+            }
+        }
+
+        // ----------------------------------------------------
+        // --- LEVEL 3: WORD PROBLEMS (WATER POURING) ---
+        // ----------------------------------------------------
+
+        function startLevel3() {
+            closeAllLevels();
+            isLevel3Active = true;
+            l3WaterPoured = false;
+            l4QType = 1; 
+            shiftCameraForPanel();
+
+            const L = Math.floor(Math.random() * 14) + 6;
+            const B = Math.floor(Math.random() * 14) + 6;
+            const H = Math.floor(Math.random() * 14) + 6;
+            l3WaterHeight = Math.floor(Math.random() * (H - 2)) + 1;
+
+            document.getElementById('input-length').value = L;
+            document.getElementById('input-base').value = B;
+            document.getElementById('input-height').value = H;
+            
+            generateCuboid();
+
+            const cuboid = cuboidGroup.children[0];
+            if(cuboid && cuboid.material) {
+                cuboid.material.forEach(m => {
+                    m.transparent = true; m.opacity = 0.2; m.color.setHex(0xaaddff); m.depthWrite = false;
+                });
+            }
+
+            document.getElementById('l3-disp-l').innerText = L;
+            document.getElementById('l3-disp-b').innerText = B;
+            document.getElementById('l3-disp-h').innerText = H;
+
+            document.getElementById('main-ui-overlay').classList.add('opacity-0', 'pointer-events-none');
+            
+            const panel = document.getElementById('level3-wizard-panel');
+            panel.classList.remove('hidden');
+            document.getElementById('l3-step-1').classList.remove('hidden');
+            document.getElementById('l3-step-2').classList.add('hidden');
+            document.getElementById('btn-l3-pour').disabled = false;
+            document.getElementById('btn-l3-pour').classList.remove('opacity-50');
+
+            clearWater();
+        }
+
+        function pourWaterLevel3() {
+            l3WaterPoured = true;
+            const L = parseFloat(document.getElementById('input-length').value);
+            const B = parseFloat(document.getElementById('input-base').value);
+            
+            clearWater();
+
+            const geo = new THREE.BoxGeometry(L, l3WaterHeight, B);
+            const mat = new THREE.MeshStandardMaterial({ 
+                color: 0x3b82f6, transparent: true, opacity: 0.8, roughness: 0.1, metalness: 0.1
+            });
+            const waterMesh = new THREE.Mesh(geo, mat);
+            waterMesh.position.y = l3WaterHeight / 2;
+            waterGroup.add(waterMesh);
+
+            document.getElementById('btn-l3-pour').disabled = true;
+            document.getElementById('btn-l3-pour').classList.add('opacity-50');
+            document.getElementById('l3-step-2').classList.remove('hidden');
+        }
+
+        function clearWater() {
+            while(waterGroup.children.length > 0) {
+                const child = waterGroup.children[0];
+                waterGroup.remove(child);
+                if(child.geometry) child.geometry.dispose();
+                if(child.material) child.material.dispose();
+            }
+        }
+
+        function closeLevel3() {
+            if (!isLevel3Active) return;
+            isLevel3Active = false;
+            resetCameraOffset();
+            
+            document.getElementById('level3-wizard-panel').classList.add('hidden');
+            document.getElementById('main-ui-overlay').classList.remove('opacity-0', 'pointer-events-none');
+            
+            generateCuboid();
+            clearWater();
+        }
+
+        // ----------------------------------------------------
+        // --- LEVEL 4: ADVANCED RANDOM PROBLEMS ---
+        // ----------------------------------------------------
+
+        function startLevel4() {
+            closeAllLevels();
+            isLevel4Active = true;
+            l3WaterPoured = false;
+            shiftCameraForPanel();
+
+            document.getElementById('main-ui-overlay').classList.add('opacity-0', 'pointer-events-none');
+            document.getElementById('level4-wizard-panel').classList.remove('hidden');
+            document.getElementById('l4-step-1').classList.remove('hidden');
+            document.getElementById('l4-step-2').classList.add('hidden');
+            document.getElementById('l4-step-3').classList.add('hidden');
+            
+            clearWater();
+        }
+
+        function generateL4Problem(type) {
+            l4QType = type;
+            
+            l4L = Math.floor(Math.random() * 14) + 6;
+            l4B = Math.floor(Math.random() * 14) + 6;
+            l4H = Math.floor(Math.random() * 14) + 6;
+            l4WaterH = Math.floor(Math.random() * (l4H - 2)) + 1;
+
+            document.getElementById('input-length').value = l4L;
+            document.getElementById('input-base').value = l4B;
+            document.getElementById('input-height').value = l4H;
+            
+            generateCuboid();
+
+            const cuboid = cuboidGroup.children[0];
+            if(cuboid && cuboid.material) {
+                cuboid.material.forEach(m => {
+                    m.transparent = true; m.opacity = 0.2; m.color.setHex(0xaaddff); m.depthWrite = false;
+                });
+            }
+
+            if (type === 1) {
+                document.getElementById('l4-scenario-title').innerText = "Problem: Volume of Water";
+                document.getElementById('l4-scenario-desc').innerHTML = `A container is <strong>${l4L}cm</strong> long, <strong>${l4B}cm</strong> wide, and <strong>${l4H}cm</strong> high. Let's pour some water inside!`;
+                document.getElementById('l4-step-1').classList.add('hidden');
+                document.getElementById('l4-step-2').classList.remove('hidden');
+                document.getElementById('btn-l4-pour').disabled = false;
+                document.getElementById('btn-l4-pour').classList.remove('opacity-50');
+            } else if (type === 2) {
+                openL4BrimModalPart1();
+            }
+            clearWater();
+        }
+
+        function pourWaterLevel4() {
+            l3WaterPoured = true;
+            l3WaterHeight = l4WaterH;
+            clearWater();
+
+            const geo = new THREE.BoxGeometry(l4L, l4WaterH, l4B);
+            const mat = new THREE.MeshStandardMaterial({ 
+                color: 0x3b82f6, transparent: true, opacity: 0.8, roughness: 0.1, metalness: 0.1
+            });
+            const waterMesh = new THREE.Mesh(geo, mat);
+            waterMesh.position.y = l4WaterH / 2;
+            waterGroup.add(waterMesh);
+
+            document.getElementById('btn-l4-pour').disabled = true;
+            document.getElementById('btn-l4-pour').classList.add('opacity-50');
+            
+            document.getElementById('l4-final-prompt').innerText = "Water Poured! Click inspect to find the volume of the water.";
+            document.getElementById('l4-step-3').classList.remove('hidden');
+        }
+
+        function closeLevel4() {
+            if (!isLevel4Active) return;
+            isLevel4Active = false;
+            resetCameraOffset();
+            document.getElementById('level4-wizard-panel').classList.add('hidden');
+            document.getElementById('main-ui-overlay').classList.remove('opacity-0', 'pointer-events-none');
+            generateCuboid();
+            clearWater();
+        }
+
+
+        // ----------------------------------------------------
+        // --- LEVEL 4 BRIM MODAL LOGIC ---
+        // ----------------------------------------------------
+
+        function openL4BrimModalPart1() {
+            // Setup Part 1 Draggables
+            document.getElementById('svg-brim-l').textContent = `L = ${l4L}`;
+            document.getElementById('svg-brim-b').textContent = `B = ${l4B}`;
+            document.getElementById('svg-brim-h').textContent = `H = ${l4H}`;
+
+            const container = document.getElementById('l4-brim-draggables-pt1');
+            container.innerHTML = `
+                <div draggable="true" data-type="length" class="cursor-grab active:cursor-grabbing bg-red-50 text-red-700 px-3 py-1.5 rounded font-bold border border-red-200 shadow-sm">${l4L}</div>
+                <div draggable="true" data-type="base" class="cursor-grab active:cursor-grabbing bg-blue-50 text-blue-700 px-3 py-1.5 rounded font-bold border border-blue-200 shadow-sm">${l4B}</div>
+                <div draggable="true" data-type="height" class="cursor-grab active:cursor-grabbing bg-green-50 text-green-700 px-3 py-1.5 rounded font-bold border border-green-200 shadow-sm">${l4H}</div>
+            `;
+            container.querySelectorAll('div').forEach(item => attachDraggableEvents(item));
+
+            document.querySelectorAll('.drop-zone-l4-pt1').forEach(zone => {
+                zone.innerHTML = '';
+                zone.dataset.filled = "false";
+                zone.classList.remove('border-solid', 'bg-gray-50');
+                zone.classList.add('border-dashed');
+            });
+            document.getElementById('l4-brim-ans-total').value = '';
+            document.getElementById('l4-brim-ans-total').disabled = false;
+            document.getElementById('l4-brim-ans-total').classList.remove('border-emerald-500', 'bg-emerald-50', 'border-red-500', 'bg-red-50');
+
+            document.getElementById('l4-brim-feedback-pt1').classList.add('hidden');
+            document.getElementById('btn-l4-brim-next-pt1').classList.add('hidden');
+            document.getElementById('btn-l4-brim-check-pt1').classList.remove('hidden');
+
+            document.getElementById('l4-brim-part1').classList.remove('hidden');
+            document.getElementById('l4-brim-part2').classList.add('hidden');
+            
+            document.getElementById('l4-brim-title').innerText = "Step 1: Total Capacity";
+
+            const modal = document.getElementById('l4-brim-modal');
+            const content = document.getElementById('l4-brim-content');
+            modal.classList.remove('hidden');
+            requestAnimationFrame(() => {
+                modal.classList.remove('opacity-0');
+                modal.classList.add('opacity-100');
+                content.classList.remove('scale-95');
+                content.classList.add('scale-100');
+            });
+        }
+
+        function checkL4EqPt1Completion() {}
+
+        function checkL4BrimPart1() {
+            const totalVol = l4L * l4B * l4H;
+            const input = document.getElementById('l4-brim-ans-total');
+            const ans = parseFloat(input.value);
+            const feedback = document.getElementById('l4-brim-feedback-pt1');
+
+            if(ans === totalVol) {
+                input.disabled = true;
+                input.classList.add('border-emerald-500', 'bg-emerald-50');
+                feedback.innerText = "Great! You found the total container volume.";
+                feedback.className = "mt-2 text-sm font-bold text-emerald-600 block";
+                document.getElementById('btn-l4-brim-check-pt1').classList.add('hidden');
+                document.getElementById('btn-l4-brim-next-pt1').classList.remove('hidden');
+            } else {
+                input.classList.add('border-red-500', 'bg-red-50');
+                setTimeout(() => input.classList.remove('border-red-500', 'bg-red-50'), 500);
+                feedback.innerText = "Incorrect. Multiply the three dimensions.";
+                feedback.className = "mt-2 text-sm font-bold text-red-500 block animate-pulse";
+            }
+        }
+
+        function nextL4BrimStep() {
+            document.getElementById('l4-brim-modal').classList.add('hidden');
+            l3WaterPoured = true;
+            l3WaterHeight = l4WaterH;
+            clearWater();
+
+            const geo = new THREE.BoxGeometry(l4L, l4WaterH, l4B);
+            const mat = new THREE.MeshStandardMaterial({ 
+                color: 0x3b82f6, transparent: true, opacity: 0.8, roughness: 0.1, metalness: 0.1
+            });
+            const waterMesh = new THREE.Mesh(geo, mat);
+            waterMesh.position.y = l4WaterH / 2;
+            waterGroup.add(waterMesh);
+
+            setTimeout(() => { openL4BrimModalPart2(); }, 1500);
+        }
+
+        function openL4BrimModalPart2() {
+            const totalVol = l4L * l4B * l4H;
+            const waterVol = l4L * l4B * l4WaterH;
+
+            document.getElementById('l4-brim-disp-total').innerText = totalVol;
+            document.getElementById('l4-brim-disp-water').innerText = waterVol;
+
+            const container = document.getElementById('l4-brim-draggables-pt2');
+            container.innerHTML = `
+                <div draggable="true" data-type="total" class="cursor-grab active:cursor-grabbing bg-amber-50 text-amber-700 px-3 py-1.5 rounded font-bold border border-amber-200 shadow-sm">${totalVol}</div>
+                <div draggable="true" data-type="water" class="cursor-grab active:cursor-grabbing bg-blue-50 text-blue-700 px-3 py-1.5 rounded font-bold border border-blue-200 shadow-sm">${waterVol}</div>
+                <div draggable="true" data-type="plus" class="cursor-grab active:cursor-grabbing bg-gray-100 text-gray-700 px-3 py-1.5 rounded font-bold border border-gray-300 shadow-sm text-lg">+</div>
+                <div draggable="true" data-type="minus" class="cursor-grab active:cursor-grabbing bg-gray-100 text-gray-700 px-3 py-1.5 rounded font-bold border border-gray-300 shadow-sm text-lg">-</div>
+                <div draggable="true" data-type="multiply" class="cursor-grab active:cursor-grabbing bg-gray-100 text-gray-700 px-3 py-1.5 rounded font-bold border border-gray-300 shadow-sm text-lg">×</div>
+                <div draggable="true" data-type="divide" class="cursor-grab active:cursor-grabbing bg-gray-100 text-gray-700 px-3 py-1.5 rounded font-bold border border-gray-300 shadow-sm text-lg">÷</div>
+            `;
+            container.querySelectorAll('div').forEach(item => attachDraggableEvents(item));
+
+            document.querySelectorAll('.drop-zone-l4-pt2').forEach(zone => {
+                zone.innerHTML = '';
+                zone.dataset.filled = "false";
+                zone.classList.remove('border-solid', 'bg-gray-50');
+                zone.classList.add('border-dashed');
+            });
+            document.getElementById('l4-brim-ans-final').value = '';
+            document.getElementById('l4-brim-ans-final').disabled = true; // Wait till eq built
+            document.getElementById('l4-brim-ans-final').classList.remove('border-emerald-500', 'bg-emerald-50', 'border-red-500', 'bg-red-50');
+
+            document.getElementById('l4-brim-feedback-pt2').classList.add('hidden');
+            document.getElementById('btn-l4-brim-finish').classList.add('hidden');
+            document.getElementById('btn-l4-brim-check-pt2').classList.remove('hidden');
+
+            document.getElementById('l4-brim-part1').classList.add('hidden');
+            document.getElementById('l4-brim-part2').classList.remove('hidden');
+            
+            document.getElementById('l4-brim-title').innerText = "Step 2: Needed Volume";
+
+            const modal = document.getElementById('l4-brim-modal');
+            modal.classList.remove('hidden');
+        }
+
+        function checkL4EqPt2Completion() {
+            let allFilled = true;
+            document.querySelectorAll('.drop-zone-l4-pt2').forEach(z => { if (z.dataset.filled === "false") allFilled = false; });
+            if (allFilled) {
+                document.getElementById('l4-brim-ans-final').disabled = false;
+                document.getElementById('l4-brim-ans-final').focus();
+            }
+        }
+
+        function checkL4BrimPart2() {
+            const totalVol = l4L * l4B * l4H;
+            const waterVol = l4L * l4B * l4WaterH;
+            const neededVol = totalVol - waterVol;
+            
+            const input = document.getElementById('l4-brim-ans-final');
+            const ans = parseFloat(input.value);
+            const feedback = document.getElementById('l4-brim-feedback-pt2');
+
+            // Also check if equation is correct
+            let allFilled = true;
+            document.querySelectorAll('.drop-zone-l4-pt2').forEach(z => { if (z.dataset.filled === "false") allFilled = false; });
+
+            if (!allFilled) {
+                feedback.innerText = "Build the equation first!";
+                feedback.className = "mt-2 text-sm font-bold text-red-500 block animate-pulse";
+                return;
+            }
+
+            if(ans === neededVol) {
+                input.disabled = true;
+                input.classList.add('border-emerald-500', 'bg-emerald-50');
+                feedback.innerText = "Excellent! You calculated the needed volume perfectly.";
+                feedback.className = "mt-2 text-sm font-bold text-emerald-600 block";
+                document.getElementById('btn-l4-brim-check-pt2').classList.add('hidden');
+                document.getElementById('btn-l4-brim-finish').classList.remove('hidden');
+            } else {
+                input.classList.add('border-red-500', 'bg-red-50');
+                setTimeout(() => input.classList.remove('border-red-500', 'bg-red-50'), 500);
+                feedback.innerText = "Incorrect. Do the math from your equation!";
+                feedback.className = "mt-2 text-sm font-bold text-red-500 block animate-pulse";
+            }
+        }
+
+        function finishL4Brim() {
+            document.getElementById('l4-brim-modal').classList.add('hidden');
+            closeLevel4();
+        }
+
+        // ----------------------------------------------------
+        // --- SHARED WATER MODAL LOGIC (L3 & L4 Q1) ---
+        // ----------------------------------------------------
+
+        function handleCanvasClick(e) {
+            if ((!isLevel3Active && !isLevel4Active) || !l3WaterPoured) return;
+
+            mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects([...cuboidGroup.children, ...waterGroup.children], true);
+
+            if (intersects.length > 0) {
+                openWaterModal();
+            }
+        }
+
+        function openWaterModal() {
+            const L = parseFloat(document.getElementById('input-length').value);
+            const B = parseFloat(document.getElementById('input-base').value);
+            
+            document.getElementById('svg-water-l').textContent = `L = ${L}`;
+            document.getElementById('svg-water-b').textContent = `B = ${B}`;
+            document.getElementById('svg-water-h').textContent = `h = ${l3WaterHeight}`;
+            
+            ['l3-ans-l', 'l3-ans-b', 'l3-ans-h', 'l3-ans-vol'].forEach(id => {
+                const el = document.getElementById(id);
+                el.value = '';
+                el.disabled = false;
+                el.classList.remove('border-red-400', 'bg-red-50', 'border-emerald-400', 'bg-emerald-50');
+            });
+
+            document.getElementById('water-feedback').classList.add('hidden');
+            document.getElementById('water-success-container').classList.add('hidden');
+            document.getElementById('btn-check-water').classList.remove('hidden');
+
+            const modal = document.getElementById('water-volume-modal');
+            const content = document.getElementById('water-volume-modal-content');
+            modal.classList.remove('hidden');
+            requestAnimationFrame(() => {
+                modal.classList.remove('opacity-0');
+                modal.classList.add('opacity-100');
+                content.classList.remove('scale-95');
+                content.classList.add('scale-100');
+            });
+        }
+
+        function checkWaterAnswer() {
+            const L = parseFloat(document.getElementById('input-length').value);
+            const B = parseFloat(document.getElementById('input-base').value);
+            const feedback = document.getElementById('water-feedback');
+
+            const trueVol = L * B * l3WaterHeight;
+            const ansL = parseFloat(document.getElementById('l3-ans-l').value);
+            const ansB = parseFloat(document.getElementById('l3-ans-b').value);
+            const ansH = parseFloat(document.getElementById('l3-ans-h').value);
+            const ansVol = parseFloat(document.getElementById('l3-ans-vol').value);
+
+            if (isNaN(ansL) || isNaN(ansB) || isNaN(ansH) || isNaN(ansVol)) {
+                feedback.textContent = "Please fill in all blanks.";
+                feedback.className = "mt-3 text-sm font-bold text-red-500 block";
+                return;
+            }
+
+            const baseMatches = (ansL === L && ansB === B) || (ansL === B && ansB === L);
+            const heightMatches = ansH === l3WaterHeight;
+            const volMatches = ansVol === trueVol;
+
+            let allCorrect = true;
+            const checkField = (id, valid) => {
+                const el = document.getElementById(id);
+                if (valid) {
+                    el.classList.remove('border-red-400', 'bg-red-50', 'border-gray-300', 'border-blue-300');
+                    el.classList.add('border-emerald-400', 'bg-emerald-50');
+                } else {
+                    el.classList.remove('border-emerald-400', 'bg-emerald-50', 'border-gray-300', 'border-blue-300');
+                    el.classList.add('border-red-400', 'bg-red-50');
+                    allCorrect = false;
+                }
+            };
+
+            checkField('l3-ans-l', baseMatches);
+            checkField('l3-ans-b', baseMatches);
+            checkField('l3-ans-h', heightMatches);
+            checkField('l3-ans-vol', volMatches);
+
+            if (allCorrect) {
+                feedback.textContent = "Outstanding! You calculated the water volume perfectly.";
+                feedback.className = "mt-3 text-sm font-bold text-emerald-600 block";
+                ['l3-ans-l', 'l3-ans-b', 'l3-ans-h', 'l3-ans-vol'].forEach(id => document.getElementById(id).disabled = true);
+                document.getElementById('btn-check-water').classList.add('hidden');
+                document.getElementById('water-success-container').classList.remove('hidden');
+            } else {
+                if (!baseMatches || !heightMatches) {
+                    feedback.textContent = "Look closely at the dimensions of the WATER in the diagram, not just the container.";
+                } else {
+                    feedback.textContent = "Dimensions are correct, but multiplication is wrong. Try again!";
+                }
+                feedback.className = "mt-3 text-sm font-bold text-red-500 block animate-pulse";
+            }
+        }
+
+
+        // ----------------------------------------------------
+        // --- CORE SHAPE LOGIC ---
+        // ----------------------------------------------------
+
+        function generateCuboid() {
+            const lengthInput = parseFloat(document.getElementById('input-length').value);
+            const baseInput = parseFloat(document.getElementById('input-base').value);
+            const heightInput = parseFloat(document.getElementById('input-height').value);
+            const errorMsg = document.getElementById('error-message');
+
+            if (isNaN(lengthInput) || isNaN(baseInput) || isNaN(heightInput) || 
+                lengthInput <= 0 || baseInput <= 0 || heightInput <= 0) {
+                errorMsg.classList.remove('hidden');
+                return;
+            }
+            errorMsg.classList.add('hidden');
+
+            while(cuboidGroup.children.length > 0){ 
+                const child = cuboidGroup.children[0];
+                cuboidGroup.remove(child); 
+                if (child.geometry) child.geometry.dispose();
+                if (child.material) {
+                    if (Array.isArray(child.material)) child.material.forEach(m => m.dispose());
+                    else child.material.dispose();
+                }
+            }
+
+            const geometry = new THREE.BoxGeometry(lengthInput, heightInput, baseInput);
+            
+            const materials = [];
+            for(let i = 0; i < 6; i++) {
+                materials.push(new THREE.MeshStandardMaterial({ 
+                    color: 0x6366f1, 
+                    roughness: 0.3,
+                    metalness: 0.1,
+                    transparent: true,
+                    opacity: 0.9,
+                    side: THREE.DoubleSide
+                }));
+            }
+            
+            const cuboid = new THREE.Mesh(geometry, materials);
+            cuboid.castShadow = true;
+            cuboid.receiveShadow = true;
+            cuboid.position.y = heightInput / 2;
+
+            const edgesGeometry = new THREE.EdgesGeometry(geometry);
+            const edgesMaterial = new THREE.LineBasicMaterial({ color: 0x312e81, linewidth: 2 }); 
+            const edges = new THREE.LineSegments(edgesGeometry, edgesMaterial);
+            cuboid.add(edges); 
+
+            cuboidGroup.add(cuboid);
+            adjustCamera(lengthInput, baseInput, heightInput);
+        }
+
+        function adjustCamera(l, b, h) {
+            const maxDim = Math.max(l, b, h);
+            const distance = maxDim * 2.5 + 5; 
+            
+            camera.position.set(distance * 0.8, distance * 0.7, distance * 0.8);
+            controls.target.set(0, h / 2, 0); 
+            controls.update();
+            gridHelper.scale.set(1, 1, 1);
+        }
+
+        function resetCamera() {
+            const lengthInput = parseFloat(document.getElementById('input-length').value) || 10;
+            const baseInput = parseFloat(document.getElementById('input-base').value) || 5;
+            const heightInput = parseFloat(document.getElementById('input-height').value) || 8;
+            adjustCamera(lengthInput, baseInput, heightInput);
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            if (isLevel2Active || isLevel3Active || isLevel4Active) {
+                shiftCameraForPanel();
+            } else {
+                resetCameraOffset();
+            }
+        }
+
+        function shiftCameraForPanel() {
+            if (window.innerWidth > 640 && camera.setViewOffset) {
+                camera.setViewOffset(window.innerWidth, window.innerHeight, -160, 0, window.innerWidth, window.innerHeight);
+            } else if (camera.clearViewOffset) {
+                camera.clearViewOffset();
+            }
+        }
+
+        function resetCameraOffset() {
+            if (camera.clearViewOffset) {
+                camera.clearViewOffset();
+            }
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update(); 
+            renderer.render(scene, camera);
+        }
+    </script>
+</body>
+</html>
